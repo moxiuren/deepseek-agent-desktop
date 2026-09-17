@@ -161,6 +161,7 @@ namespace DeepSeek
 
         private static bool IsBuiltin(string name)
         {
+            if (string.Equals(name, "whale", StringComparison.OrdinalIgnoreCase)) return true;
             foreach (var b in Builtins)
                 if (string.Equals(b.Name, name, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
@@ -204,7 +205,7 @@ namespace DeepSeek
         {
             JsonElement? st = null;
             try { st = await StatusAsync(); } catch { }
-            if (st == null) return;
+            if (st == null || st.Value.ValueKind != JsonValueKind.Object) return;
             try
             {
                 var have = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -231,7 +232,7 @@ namespace DeepSeek
         {
             try
             {
-                string val = (await _eval("window.__DSX && window.__DSX.__ready ? 'ready' : 'missing'")).Trim().Trim('"');
+                string val = (await _eval("window.__DSX && window.__DSX.__ready && !!document.body ? 'ready' : 'missing'")).Trim().Trim('"');
                 if (val == "ready") return true;
                 if (val == "missing")
                 {
@@ -270,8 +271,21 @@ namespace DeepSeek
             try
             {
                 string r = (await _eval(js)).Trim();
-                bool ok = string.Equals(r, "true", StringComparison.OrdinalIgnoreCase)
-                          || (r.StartsWith("{\"ok\":true", StringComparison.OrdinalIgnoreCase));
+                bool ok = false;
+                try
+                {
+                    using var doc = JsonDocument.Parse(r);
+                    if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                        doc.RootElement.TryGetProperty("ok", out var okProp) &&
+                        okProp.ValueKind == JsonValueKind.True)
+                    {
+                        ok = true;
+                    }
+                }
+                catch
+                {
+                    ok = string.Equals(r, "true", StringComparison.OrdinalIgnoreCase);
+                }
                 App.Log($"[DSX] load {name} -> {(ok ? "OK" : r)}");
                 return ok;
             }
@@ -305,7 +319,13 @@ namespace DeepSeek
             try
             {
                 string r = (await _eval(js)).Trim();
-                return JsonDocument.Parse(r).RootElement;
+                using var doc = JsonDocument.Parse(r);
+                if (doc.RootElement.ValueKind == JsonValueKind.String)
+                {
+                    string inner = doc.RootElement.GetString() ?? "{}";
+                    return JsonDocument.Parse(inner).RootElement.Clone();
+                }
+                return doc.RootElement.Clone();
             }
             catch (Exception ex)
             {
