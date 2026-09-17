@@ -192,6 +192,17 @@ namespace DeepSeek
                 }
             }, _windowCts.Token);
 
+            // 初始化原生顶栏模式单选胶囊
+            try
+            {
+                var cfg = PromptConfig.LoadOrCreate();
+                SyncTopBarMode(cfg.ActiveMode);
+            }
+            catch (Exception ex)
+            {
+                App.Log($"[TopBar] init mode error: {ex.Message}");
+            }
+
             WindowState = WindowState.Normal;
             App.Log("MainWindow.ctor exit");
         }
@@ -741,6 +752,33 @@ namespace DeepSeek
                     {
                         _ = HandleFileReadAsync(reqId, path);
                     }
+                }
+                else if (action == "hud_update")
+                {
+                    string text = root.TryGetProperty("text", out var tProp) ? tProp.GetString() ?? "" : "";
+                    string color = root.TryGetProperty("color", out var cProp) ? cProp.GetString() ?? "" : "";
+                    bool autoExec = root.TryGetProperty("autoExecute", out var aProp) && aProp.ValueKind == JsonValueKind.True;
+
+                    Dispatcher.Invoke(() =>
+                    {
+                        if (!string.IsNullOrEmpty(text))
+                        {
+                            txtEngineStatus.Text = text;
+                        }
+                        if (!string.IsNullOrEmpty(color))
+                        {
+                            try
+                            {
+                                dotEngineStatus.Fill = new System.Windows.Media.SolidColorBrush(
+                                    (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString(color));
+                            }
+                            catch { }
+                        }
+                        btnAutoExecToggle.Content = autoExec ? "自动执行: 开" : "自动执行: 关";
+                        btnAutoExecToggle.Foreground = autoExec
+                            ? new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#38BDF8"))
+                            : new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#94A3B8"));
+                    });
                 }
             }
             catch (Exception ex)
@@ -1954,6 +1992,105 @@ function global:Start-Job {
         {
             App.Log("[PromptConfig] MenuConfigPrompt_Click called");
             ShowPromptWindow();
+        }
+
+        public void SyncTopBarMode(string? modeKey)
+        {
+            Dispatcher.Invoke(() =>
+            {
+                string mode = (modeKey ?? "standard").ToLowerInvariant();
+                if (mode == "ptc")
+                {
+                    topRbPtc.IsChecked = true;
+                }
+                else if (mode == "plan")
+                {
+                    topRbPlan.IsChecked = true;
+                }
+                else
+                {
+                    topRbStandard.IsChecked = true;
+                }
+            });
+        }
+
+        private async void TopMode_Click(object sender, RoutedEventArgs e)
+        {
+            if (sender is not System.Windows.Controls.RadioButton rb || rb.IsChecked != true) return;
+            string modeKey = "standard";
+            if (rb == topRbPtc) modeKey = "ptc";
+            else if (rb == topRbPlan) modeKey = "plan";
+
+            try
+            {
+                var cfg = PromptConfig.LoadOrCreate();
+                cfg.ActiveMode = modeKey;
+                PromptConfig.Save(cfg);
+                App.Log($"[TopBar] Mode switched to {modeKey}");
+
+                if (webView?.CoreWebView2 != null)
+                {
+                    bool isPlan = (modeKey == "plan");
+                    string js = $@"
+(function() {{
+    try {{
+        if (window.__setAgentMode && typeof window.__setAgentMode === 'function') {{
+            window.__setAgentMode('{modeKey}');
+        }}
+        if (window.__agentBridge && typeof window.__agentBridge.setPlanMode === 'function') {{
+            window.__agentBridge.setPlanMode({(isPlan ? "true" : "false")});
+        }}
+    }} catch(e) {{
+        console.error('[TopBar] switch mode error', e);
+    }}
+}})();";
+                    await webView.CoreWebView2.ExecuteScriptAsync(js);
+                }
+            }
+            catch (Exception ex)
+            {
+                App.Log($"[TopBar] TopMode_Click error: {ex.Message}");
+            }
+        }
+
+        private async void BtnAutoExecToggle_Click(object sender, RoutedEventArgs e)
+        {
+            if (webView?.CoreWebView2 == null) return;
+            try
+            {
+                string js = @"
+(function() {
+    if (window.__agentBridge && typeof window.__agentBridge.toggleAutoExecute === 'function') {
+        window.__agentBridge.toggleAutoExecute();
+    }
+})();";
+                await webView.CoreWebView2.ExecuteScriptAsync(js);
+            }
+            catch (Exception ex)
+            {
+                App.Log($"[TopBar] BtnAutoExecToggle_Click error: {ex.Message}");
+            }
+        }
+
+        private async void BtnLeadPanel_Click(object sender, RoutedEventArgs e)
+        {
+            if (webView?.CoreWebView2 == null) return;
+            try
+            {
+                string js = @"
+(function() {
+    if (typeof window.__toggleLeadPanel === 'function') {
+        window.__toggleLeadPanel();
+    } else if (window.__DSX && typeof window.__DSX.togglePlugin === 'function') {
+        window.__DSX.togglePlugin('agent-lead-panel');
+    }
+})();";
+                await webView.CoreWebView2.ExecuteScriptAsync(js);
+            }
+            catch (Exception ex)
+            {
+                App.Log($"[TopBar] BtnLeadPanel_Click error: {ex.Message}");
+            }
         }
 
         private void MenuReload_Click(object sender, RoutedEventArgs e)

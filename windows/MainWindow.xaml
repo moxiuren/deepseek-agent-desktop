@@ -11,12 +11,13 @@
         PreviewDrop="Window_PreviewDrop"
         Background="#181C27">
     <Window.Resources>
+        <!-- 普通顶栏按钮样式 -->
         <Style x:Key="TopBarButton" TargetType="Button">
-            <Setter Property="Background" Value="#242B38"/>
+            <Setter Property="Background" Value="#1E2433"/>
             <Setter Property="Foreground" Value="#CBD5E1"/>
             <Setter Property="BorderBrush" Value="#334155"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="Padding" Value="9,3"/>
             <Setter Property="FontSize" Value="11.5"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -33,35 +34,108 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="#334155"/>
+                    <Setter Property="Background" Value="#2D3748"/>
                     <Setter Property="Foreground" Value="#F8FAFC"/>
+                    <Setter Property="BorderBrush" Value="#475569"/>
                 </Trigger>
             </Style.Triggers>
+        </Style>
+
+        <!-- 突出操作按钮样式 (注入提示词) -->
+        <Style x:Key="TopBarAccentButton" TargetType="Button">
+            <Setter Property="Background" Value="#0284C7"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
+            <Setter Property="BorderBrush" Value="#0369A1"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="11,3"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#0369A1"/>
+                    <Setter Property="BorderBrush" Value="#38BDF8"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- 模式分段控制器胶囊样式 -->
+        <Style x:Key="ModeTabRadioButton" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="#94A3B8"/>
+            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontWeight" Value="Medium"/>
+            <Setter Property="Padding" Value="10,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="tabBorder" Background="Transparent" CornerRadius="12" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="tabBorder" Property="Background" Value="#0284C7"/>
+                                <Setter Property="Foreground" Value="#FFFFFF"/>
+                                <Setter Property="FontWeight" Value="SemiBold"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter Property="Foreground" Value="#F1F5F9"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
     </Window.Resources>
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="32"/>
+            <RowDefinition Height="34"/>
             <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
-        <!-- 顶部显化操作栏 (RFC 0006 原生窗口化) -->
-        <Border Grid.Row="0" Background="#141822" BorderBrush="#1E2330" BorderThickness="0,0,0,1" Padding="12,0">
+        <!-- 顶部统一控制栏 (集约化：状态、模式、Lead看板、Prompt管理) -->
+        <Border Grid.Row="0" Background="#121620" BorderBrush="#1E2330" BorderThickness="0,0,0,1" Padding="12,0">
             <Grid VerticalAlignment="Center">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/> <!-- 左侧：引擎状态与自动执行 -->
+                    <ColumnDefinition Width="*"/>    <!-- 中间：居中模式分段胶囊 -->
+                    <ColumnDefinition Width="Auto"/> <!-- 右侧：Lead看板 / 配置 / 注入 -->
                 </Grid.ColumnDefinitions>
 
+                <!-- 左侧：Tool 引擎状态指示灯 + 自动执行开关 -->
                 <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="DeepSeek Agent (v1.0.9)" Foreground="#64748B" FontSize="11" VerticalAlignment="Center"/>
+                    <Ellipse x:Name="dotEngineStatus" Width="7" Height="7" Fill="#10B981" Margin="0,0,6,0" VerticalAlignment="Center"/>
+                    <TextBlock x:Name="txtEngineStatus" Text="Tool 引擎就绪" Foreground="#CBD5E1" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button x:Name="btnAutoExecToggle" Style="{StaticResource TopBarButton}" Content="自动执行: 开" Click="BtnAutoExecToggle_Click" Padding="7,2" FontSize="11"/>
                 </StackPanel>
 
+                <!-- 中间：模式切换胶囊分段控制器 -->
+                <Border Grid.Column="1" HorizontalAlignment="Center" Background="#19202E" BorderBrush="#2D3748" BorderThickness="1" CornerRadius="13" Padding="2,1">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <RadioButton x:Name="topRbStandard" Style="{StaticResource ModeTabRadioButton}" Content="标准模式" IsChecked="True" Click="TopMode_Click"/>
+                        <RadioButton x:Name="topRbPtc" Style="{StaticResource ModeTabRadioButton}" Content="PTC 批处理" Click="TopMode_Click"/>
+                        <RadioButton x:Name="topRbPlan" Style="{StaticResource ModeTabRadioButton}" Content="规划模式" Click="TopMode_Click"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 右侧：[Lead 看板] + [配置Prompt] + [注入提示词] -->
                 <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Style="{StaticResource TopBarButton}" Content="注入提示词 (Ctrl+I)" Click="MenuInjectPrompt_Click" Margin="0,0,8,0"/>
-                    <Button Style="{StaticResource TopBarButton}" Content="配置Prompt (Ctrl+P)" Click="MenuConfigPrompt_Click"/>
+                    <Button Style="{StaticResource TopBarButton}" x:Name="btnLeadPanel" Content="Lead 看板" Click="BtnLeadPanel_Click" Margin="0,0,6,0"/>
+                    <Button Style="{StaticResource TopBarButton}" Content="配置Prompt (Ctrl+P)" Click="MenuConfigPrompt_Click" Margin="0,0,6,0"/>
+                    <Button Style="{StaticResource TopBarAccentButton}" Content="注入提示词 (Ctrl+I)" Click="MenuInjectPrompt_Click"/>
                 </StackPanel>
             </Grid>
         </Border>

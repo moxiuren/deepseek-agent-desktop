@@ -411,6 +411,7 @@ ASYNC LONG TASKS (over 60s, e.g. image gen): open the fence as local_cmd:async (
         const hud = document.createElement('div');
         hud.id = 'deepseek-agent-hud';
         hud.style.cssText = `
+            display: none !important;
             position: fixed;
             top: 12px;
             right: 20px;
@@ -459,6 +460,9 @@ ASYNC LONG TASKS (over 60s, e.g. image gen): open the fence as local_cmd:async (
             toggleBtn.style.color = autoExecute ? "#334155" : "#ef4444";
             updateHUD(autoExecute ? "Tool Call 引擎就绪" : "已暂停自动执行", autoExecute ? "#10b981" : "#f59e0b");
         });
+
+        // 首次加载上报就绪状态至原生顶栏
+        updateHUD("Tool Call 引擎就绪", "#10b981");
     }
 
     // v4.3.16 fallback inject: the overlay capsule is the primary protocol entry.
@@ -493,6 +497,14 @@ ASYNC LONG TASKS (over 60s, e.g. image gen): open the fence as local_cmd:async (
         const dotEl = document.getElementById('agent-hud-dot');
         if (textEl) textEl.textContent = text;
         if (dotEl) dotEl.style.background = color || "#10b981";
+        try {
+            sendToNative({
+                action: "hud_update",
+                text: String(text || ""),
+                color: String(color || "#10b981"),
+                autoExecute: !!autoExecute
+            });
+        } catch (_) {}
     }
 
     function escapeHtml(str) {
@@ -1857,6 +1869,16 @@ ASYNC LONG TASKS (over 60s, e.g. image gen): open the fence as local_cmd:async (
         },
         injectCustomPrompt: function(text, autoSend) {
             injectPrompt(text, autoSend !== false);
+        },
+        toggleAutoExecute: function() {
+            autoExecute = !autoExecute;
+            const toggleBtn = document.getElementById('agent-toggle-btn');
+            if (toggleBtn) {
+                toggleBtn.textContent = autoExecute ? "自动执行: 开" : "自动执行: 暂停";
+                toggleBtn.style.color = autoExecute ? "#334155" : "#ef4444";
+            }
+            updateHUD(autoExecute ? "Tool Call 引擎就绪" : "已暂停自动执行", autoExecute ? "#10b981" : "#f59e0b");
+            return autoExecute;
         },
         // v4.3.14 A': overlay 插件 thin API（机械层 + 单一源），UI 永不进核心。
         setPlanMode: function(on) {

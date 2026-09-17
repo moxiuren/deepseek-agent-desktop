@@ -61,12 +61,12 @@ module.exports = {
     }
     /* ---------- DOM ---------- */
     var host = ctx.el('div',
-      'position:fixed;right:16px;top:120px;z-index:2147483644;' +
+      'position:fixed;right:16px;top:44px;z-index:2147483644;' +
       'font:12px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;' +
       'user-select:none;width:320px;max-width:92vw;', '');
     host.id = 'dsx-lead-host';
     var btn = ctx.el('div',
-      'display:flex;align-items:center;gap:7px;padding:7px 13px;cursor:pointer;' +
+      'display:none;align-items:center;gap:7px;padding:7px 13px;cursor:pointer;' +
       'background:rgba(16,22,34,.94);color:#dfe8f5;' +
       'border:1px solid rgba(255,255,255,.14);border-radius:999px;' +
       'box-shadow:0 8px 22px rgba(0,0,0,.44);', '');
@@ -245,6 +245,12 @@ module.exports = {
     }
     /* ---------- 交互 ---------- */
     var expanded = false;
+    window.__toggleLeadPanel = function () {
+      expanded = !expanded;
+      panel.style.display = expanded ? 'block' : 'none';
+      if (expanded) refresh();
+      return expanded;
+    };
     var offBtn = ctx.on(btn, 'click', function (e) {
       if (e && e.target === refreshIcon) return;
       expanded = !expanded;

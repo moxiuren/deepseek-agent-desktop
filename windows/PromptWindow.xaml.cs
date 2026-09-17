@@ -98,6 +98,7 @@ namespace DeepSeek
         {
             SyncConfigFromUi();
             PromptConfig.Save(_config);
+            _mainWindow.SyncTopBarMode(_config.ActiveMode);
             lblStatus.Text = $"配置已保存并应用 ({DateTime.Now:HH:mm:ss})";
         }
 
@@ -105,6 +106,7 @@ namespace DeepSeek
         {
             SyncConfigFromUi();
             PromptConfig.Save(_config);
+            _mainWindow.SyncTopBarMode(_config.ActiveMode);
             lblStatus.Text = "正在注入网页...";
 
             string promptToInject = txtFullPrompt.Text;

@@ -264,6 +264,7 @@ ${soul}
       white-space: nowrap;
     `, '');
     capsule.id = 'agent-mode-capsule';
+    capsule.style.display = 'none';
 
     const modeTag = ctx.el('span', `
       color: #2563eb;
@@ -308,6 +309,16 @@ ${soul}
       ctx.log('切换模式为: ' + MODES[currentMode].name);
       flashBadge(MODES[currentMode].tag);
     });
+
+    window.__setAgentMode = function (modeKey) {
+      if (!MODES[modeKey]) return false;
+      currentMode = modeKey;
+      modeSelect.value = modeKey;
+      ctx.store.set('selected_mode', currentMode);
+      applyModeToBridge();
+      flashBadge(MODES[currentMode].tag);
+      return true;
+    };
 
     // 编辑 Soul 按钮
     const soulBtn = ctx.el('button', `
