@@ -75,17 +75,17 @@ if ($modeCode -notmatch 'capsule\.style\.display\s*=\s*''none''') {
 }
 Write-Host "  [PASS] mode-soul-switcher.js __setAgentMode export and capsule hiding verified" -ForegroundColor Green
 
-# 5. 验证 agent-lead-panel.js 导出与悬浮球隐藏
-Write-Host "[Check 5/6] Verifying agent-lead-panel.js export and pill hiding..." -ForegroundColor Yellow
+# 5. 验证 agent-lead-panel.js 导出与悬浮球彻底移除
+Write-Host "[Check 5/6] Verifying agent-lead-panel.js export and pill removal..." -ForegroundColor Yellow
 $leadPath = Join-Path $baseDir "windows\plugins\agent-lead-panel.js"
 $leadCode = Get-Content $leadPath -Raw -Encoding utf8
 if ($leadCode -notmatch 'window\.__toggleLeadPanel\s*=') {
     throw "[FAIL] agent-lead-panel.js missing __toggleLeadPanel export"
 }
-if ($leadCode -notmatch 'display:none;align-items:center') {
-    throw "[FAIL] agent-lead-panel.js floating pill button is not hidden"
+if ($leadCode -match 'host\.appendChild\(btn\)') {
+    throw "[FAIL] agent-lead-panel.js still appends floating pill button"
 }
-Write-Host "  [PASS] agent-lead-panel.js __toggleLeadPanel export and pill hiding verified" -ForegroundColor Green
+Write-Host "  [PASS] agent-lead-panel.js __toggleLeadPanel export and pill removal verified" -ForegroundColor Green
 
 # 6. 验证 PromptWindow.xaml.cs 状态双向同步
 Write-Host "[Check 6/6] Verifying PromptWindow.xaml.cs bidirectional sync..." -ForegroundColor Yellow

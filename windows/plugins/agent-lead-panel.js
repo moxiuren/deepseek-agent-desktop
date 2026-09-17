@@ -61,27 +61,13 @@ module.exports = {
     }
     /* ---------- DOM ---------- */
     var host = ctx.el('div',
-      'position:fixed;right:16px;top:44px;z-index:2147483644;' +
+      'position:fixed;right:16px;top:40px;z-index:2147483644;' +
       'font:12px/1.5 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;' +
       'user-select:none;width:320px;max-width:92vw;', '');
     host.id = 'dsx-lead-host';
-    var btn = ctx.el('div',
-      'display:none;align-items:center;gap:7px;padding:7px 13px;cursor:pointer;' +
-      'background:rgba(16,22,34,.94);color:#dfe8f5;' +
-      'border:1px solid rgba(255,255,255,.14);border-radius:999px;' +
-      'box-shadow:0 8px 22px rgba(0,0,0,.44);', '');
-    var dot = ctx.el('span',
-      'width:8px;height:8px;border-radius:50%;flex:none;background:#6b7280;' +
-      'box-shadow:0 0 0 3px rgba(107,114,128,.18);', '');
-    var label = ctx.el('span',
-      'font-weight:600;letter-spacing:.3px;color:#dfe8f5;flex:1;', 'Agent Lead');
-    var refreshIcon = ctx.el('span',
-      'font-size:11px;color:#64748b;cursor:pointer;padding:0 3px;', 'R');
-    btn.appendChild(dot);
-    btn.appendChild(label);
-    btn.appendChild(refreshIcon);
+
     var panel = ctx.el('div',
-      'display:none;margin-top:8px;padding:12px;' +
+      'display:none;margin-top:0;padding:12px;' +
       'background:linear-gradient(160deg,rgba(18,24,36,.97),rgba(11,16,24,.97));' +
       'border:1px solid rgba(255,255,255,.12);border-radius:12px;' +
       'box-shadow:0 14px 36px rgba(0,0,0,.55);color:#b9c6d8;' +
@@ -89,11 +75,18 @@ module.exports = {
     var head = ctx.el('div',
       'font-size:11px;letter-spacing:1px;color:#7d8ea6;text-transform:uppercase;' +
       'margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid rgba(255,255,255,.07);' +
-      'display:flex;justify-content:space-between;', '');
-    var headText = ctx.el('span', '', 'TEAM LEAD 看板');
+      'display:flex;justify-content:space-between;align-items:center;', '');
+    var headText = ctx.el('span', 'font-weight:700;', 'TEAM LEAD 看板');
+    var headRight = ctx.el('div', 'display:flex;align-items:center;gap:8px;', '');
     var headTime = ctx.el('span', 'color:#64748b;font-size:10px;', '');
+    var headClose = ctx.el('span', 'color:#94a3b8;font-size:11px;cursor:pointer;padding:1px 5px;border-radius:4px;', '[收起]');
+    headClose.onmouseover = function () { headClose.style.color = '#f87171'; };
+    headClose.onmouseout = function () { headClose.style.color = '#94a3b8'; };
+    headRight.appendChild(headTime);
+    headRight.appendChild(headClose);
     head.appendChild(headText);
-    head.appendChild(headTime);
+    head.appendChild(headRight);
+
     var taskList = ctx.el('div', 'font-size:12px;line-height:1.6;margin-bottom:11px;', '');
     var btnRow = ctx.el('div', 'display:flex;flex-wrap:wrap;gap:6px;', '');
     function mkBtn(text) {
@@ -115,7 +108,6 @@ module.exports = {
     panel.appendChild(taskList);
     panel.appendChild(btnRow);
     panel.appendChild(footer);
-    host.appendChild(btn);
     host.appendChild(panel);
     function mount() {
       var root = document.body || document.documentElement;
@@ -171,13 +163,21 @@ module.exports = {
         else if (items[i].status === 'queued') nQueue++;
         else if (items[i].status === 'failed') nFail++;
       }
-      if (nRun + nQueue + nFail === 0) {
-        dot.style.background = '#6b7280';
-        label.textContent = 'Agent Lead';
-        return;
+      var badgeText = 'Lead 看板';
+      if (nRun + nQueue + nFail > 0) {
+        badgeText = 'Lead 看板 (' + nRun + '跑/' + nQueue + '排' + (nFail > 0 ? '/' + nFail + '败' : '') + ')';
       }
-      dot.style.background = nFail > 0 ? '#f87171' : (nRun > 0 ? '#38bdf8' : '#94a3b8');
-      label.textContent = 'Lead ' + nRun + '跑/' + nQueue + '排' + (nFail > 0 ? '/' + nFail + '败' : '');
+      try {
+        if (window.__agentBridge && typeof window.__agentBridge.sendToNative === 'function') {
+          window.__agentBridge.sendToNative({
+            action: "lead_status",
+            text: badgeText,
+            nRun: nRun,
+            nQueue: nQueue,
+            nFail: nFail
+          });
+        }
+      } catch (_) {}
     }
     /* ---------- 读文件 ---------- */
     function readFile(path, cb) {
@@ -251,15 +251,9 @@ module.exports = {
       if (expanded) refresh();
       return expanded;
     };
-    var offBtn = ctx.on(btn, 'click', function (e) {
-      if (e && e.target === refreshIcon) return;
-      expanded = !expanded;
-      panel.style.display = expanded ? 'block' : 'none';
-      if (expanded) refresh();
-    });
-    var offRef = ctx.on(refreshIcon, 'click', function (e) {
-      e.stopPropagation();
-      refresh();
+    var offClose = ctx.on(headClose, 'click', function () {
+      expanded = false;
+      panel.style.display = 'none';
     });
     var offDis = ctx.on(bDispatch, 'click', function () {
       sendInput('用 lead dispatch 发一个 agent 子任务，先告诉我 agent/标题/brief，我确认后执行');
@@ -269,7 +263,7 @@ module.exports = {
     ctx.after(1500, refresh);
     ctx.every(POLL_MS, refresh);
     this._cleanup = function () {
-      offBtn(); offRef(); offDis(); offRe2();
+      offClose(); offDis(); offRe2();
       if (mo) { try { mo.disconnect(); } catch (e) {} }
       if (host.parentNode) host.parentNode.removeChild(host);
       ctx.log('agent-lead-panel v1.0.0 已卸载');

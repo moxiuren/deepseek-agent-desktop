@@ -780,6 +780,35 @@ namespace DeepSeek
                             : new System.Windows.Media.SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#94A3B8"));
                     });
                 }
+                else if (action == "lead_status")
+                {
+                    string text = root.TryGetProperty("text", out var tProp) ? tProp.GetString() ?? "" : "";
+                    int nFail = root.TryGetProperty("nFail", out var fProp) ? fProp.GetInt32() : 0;
+                    int nRun = root.TryGetProperty("nRun", out var rProp) ? rProp.GetInt32() : 0;
+
+                    Dispatcher.Invoke(() =>
+                    {
+                        if (!string.IsNullOrEmpty(text))
+                        {
+                            btnLeadPanel.Content = text;
+                        }
+                        if (nFail > 0)
+                        {
+                            btnLeadPanel.Foreground = new System.Windows.Media.SolidColorBrush(
+                                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F87171"));
+                        }
+                        else if (nRun > 0)
+                        {
+                            btnLeadPanel.Foreground = new System.Windows.Media.SolidColorBrush(
+                                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#38BDF8"));
+                        }
+                        else
+                        {
+                            btnLeadPanel.Foreground = new System.Windows.Media.SolidColorBrush(
+                                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#CBD5E1"));
+                        }
+                    });
+                }
             }
             catch (Exception ex)
             {
