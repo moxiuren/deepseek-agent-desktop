@@ -12,10 +12,15 @@
     <Authors>moxiuren</Authors>
     <Product>DeepSeek for Windows</Product>
     <Description>Native Windows desktop client for DeepSeek with autonomous local Agent closed-loop execution</Description>
-    <!-- 蹇呴』澶氭枃浠跺彂甯冿細Microsoft.PowerShell.SDK 鐨?InitialSessionState.CreateDefault()
-         渚濊禆 Assembly.Location 瀹氫綅妯″潡鐩綍锛屽崟鏂囦欢鍙戝竷涓?Location 涓虹┖瀵艰嚧
-         "Value cannot be null. (Parameter 'path1')"锛屾墍鏈夊懡浠ら€€鍑虹爜 -1 -->
+    <!-- Multi-file publish is mandatory: Microsoft.PowerShell.SDK's InitialSessionState.CreateDefault()
+         relies on Assembly.Location to discover builtin modules. Single-file publish causes empty Location
+         and throws "Value cannot be null. (Parameter 'path1')", breaking all PowerShell commands. -->
     <PublishSingleFile>false</PublishSingleFile>
+    <!-- Enable ReadyToRun AOT pre-compilation to eliminate JIT compilation delay -->
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <PublishReadyToRunShowWarnings>true</PublishReadyToRunShowWarnings>
+    <!-- Embedded resource manifest support -->
+    <GenerateEmbeddedFilesManifest>true</GenerateEmbeddedFilesManifest>
   </PropertyGroup>
 
   <ItemGroup>
@@ -43,6 +48,8 @@
     <!-- DSX builtins: whale-dsh + token-meter shipped inside the DLL (delete-safe, no seed needed) -->
     <EmbeddedResource Include="plugins\whale-dsh.js" Link="Resources\plugins\whale-dsh.js" />
     <EmbeddedResource Include="plugins\token-meter.js" Link="Resources\plugins\token-meter.js" />
+    <EmbeddedResource Include="runtime\plugin-loader.js" Link="Resources\plugin-loader.js" />
+    <None Include="runtime\**" CopyToOutputDirectory="PreserveNewest" />
     <!-- ThreadJob module (Start-ThreadJob backend for Start-Job shim + async lane): ship beside the exe -->
     <None Include="Modules\**" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\api_sniff.js" Link="api_sniff.js">
