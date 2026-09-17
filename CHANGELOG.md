@@ -8,17 +8,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [1.0.10] - 2026-09-17
 
 ### Added
+- **Native Top Bar Integrated Control Center**: Upgraded WPF top bar to a 34px unified control center incorporating Tool Call engine readiness status LED, auto-execution toggle, segmented capsule mode switcher (Standard / PTC / Plan), Team-Lead panel toggle drawer, and prompt management actions (Ctrl+P / Ctrl+I).
+- **Single-Instance Penetration & Zombie Self-Healing**: Enhanced Mutex activation in `App.xaml.cs` with Win32 `EnumWindows`, `AllowSetForegroundWindow`, `SetForegroundWindow`, and automated orphan/zombie process termination.
+- **TopBar Integration Verification Suite**: Added `scripts/verify-topbar-integration.ps1` ensuring complete dual-way synchronization between WPF controls and WebView2 JavaScript bridges.
 - **Native Prompt Management Window**: Added `PromptWindow.xaml` and `PromptWindow.xaml.cs` providing a single-instance dialog with mode switching (standard / PTC / plan), real-time full prompt preview, reset-to-authoritative-defaults, and direct injection into web page.
 - **Authoritative Prompt SSOT Persistence**: Added `PromptConfig.cs` persisting configuration at `%LOCALAPPDATA%\DeepSeek-Agent\prompt_config.json` with 8 Ironclad Rules base protocol and full 52-line Soul contract, with automatic self-healing.
-- **Native Top Bar Action Controls**: Added native top bar in `MainWindow.xaml` with "注入提示词 (Ctrl+I)" and "配置Prompt (Ctrl+P)" action buttons and global hotkey hooks.
 - **RFC-0006 Automated Verification Suite**: Added `windows/scripts/verify-rfc0006-startup-and-prompt.ps1` integrated into `build.ps1`, asserting shortcut link, R2R compile, runspace warmup, SSOT prompt integrity, and plugin decoupling.
 
 ### Changed
+- **Web UI Floating Bubble Cleanup**: Encapsulated web-side floating HUD, mode capsule, and lead pill buttons into native top bar, setting in-page overlay controls to `display: none` while retaining protocol callbacks.
 - **ReadyToRun (R2R) AOT Compilation**: Enabled `<PublishReadyToRun>true</PublishReadyToRun>` in `DeepSeek.csproj` while strictly maintaining `<PublishSingleFile>false</PublishSingleFile>` to preserve PowerShell SDK compatibility.
 - **In-Memory Stream Direct Reading**: Embedded `agent_bridge.js` and `plugin-loader.js` into assembly resources (`EmbeddedResource`), achieving 0 startup disk probing.
 - **PowerShell Runspace Warmup**: Implemented silent background `Task.Run` pre-warming of persistent runspace upon startup with `CancellationTokenSource` window-closing guard.
 - **Asynchronous Startup Pipeline**: Moved `CleanupLegacyDesktopLogSafe` to background thread to eliminate UI blocking.
-- **Desktop Shortcut Direct-Link**: Re-targeted `DeepSeek Agent.lnk` directly to `%LOCALAPPDATA%\DeepSeek-Agent\DeepSeek.exe`.
+- **Desktop Shortcut Direct-Link**: Re-targeted `DeepSeek Agent.lnk` directly to `%LOCALAPPDATA%\DeepSeek-Agent\DeepSeek.exe` with explicit `WindowStyle=1`.
 
 ### Removed
 - **2-Second Startup Delay**: Completely removed `timeout /t 2 /nobreak` and legacy 9222 CDP port launching in `launch-deepseek.bat`.
