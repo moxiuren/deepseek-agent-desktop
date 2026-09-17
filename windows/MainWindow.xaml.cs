@@ -55,6 +55,7 @@ namespace DeepSeek
         private readonly ConcurrentDictionary<string, long> _execStartMs = new();
         private long _lastDropTimestamp = 0;
         private long _lastInjectTicks = 0;
+        private PromptWindow? _promptWindow;
 
         // DSX built-in plugin host (native; no CDP / no debug port / no external process)
         private PluginHost? _pluginHost;
@@ -215,7 +216,7 @@ namespace DeepSeek
         {
             webView.PreviewKeyDown += (sender, args) =>
             {
-                if (args.Key == Key.I)
+                if (args.Key == Key.I || args.Key == Key.P)
                 {
                     bool isCtrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
                     if (isCtrl)
@@ -224,8 +225,16 @@ namespace DeepSeek
                         if (now - _lastHotkeyTicks > HotkeyDebounceTicks)
                         {
                             _lastHotkeyTicks = now;
-                            App.Log("[Hotkey] Ctrl+I intercepted via webView.PreviewKeyDown");
-                            Dispatcher.BeginInvoke(new Action(() => MenuInjectPrompt_Click(this, new RoutedEventArgs())));
+                            if (args.Key == Key.I)
+                            {
+                                App.Log("[Hotkey] Ctrl+I intercepted via webView.PreviewKeyDown");
+                                Dispatcher.BeginInvoke(new Action(() => MenuInjectPrompt_Click(this, new RoutedEventArgs())));
+                            }
+                            else if (args.Key == Key.P)
+                            {
+                                App.Log("[Hotkey] Ctrl+P intercepted via webView.PreviewKeyDown");
+                                Dispatcher.BeginInvoke(new Action(ShowPromptWindow));
+                            }
                         }
                         args.Handled = true;
                     }
@@ -259,8 +268,8 @@ namespace DeepSeek
                     if (args.KeyEventKind == CoreWebView2KeyEventKind.KeyDown ||
                         args.KeyEventKind == CoreWebView2KeyEventKind.SystemKeyDown)
                     {
-                        // 73 = 'I'
-                        if (args.VirtualKey == 73)
+                        // 73 = 'I', 80 = 'P'
+                        if (args.VirtualKey == 73 || args.VirtualKey == 80)
                         {
                             // 使用 Win32 GetAsyncKeyState 规避 WebView2 内部获焦时 WPF Keyboard.Modifiers 失步问题
                             bool isCtrl = (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0;
@@ -270,8 +279,16 @@ namespace DeepSeek
                                 if (now - _lastHotkeyTicks > HotkeyDebounceTicks)
                                 {
                                     _lastHotkeyTicks = now;
-                                    App.Log("[Hotkey] Ctrl+I intercepted via webView.AcceleratorKeyPressed");
-                                    Dispatcher.BeginInvoke(new Action(() => MenuInjectPrompt_Click(this, new RoutedEventArgs())));
+                                    if (args.VirtualKey == 73)
+                                    {
+                                        App.Log("[Hotkey] Ctrl+I intercepted via webView.AcceleratorKeyPressed");
+                                        Dispatcher.BeginInvoke(new Action(() => MenuInjectPrompt_Click(this, new RoutedEventArgs())));
+                                    }
+                                    else
+                                    {
+                                        App.Log("[Hotkey] Ctrl+P intercepted via webView.AcceleratorKeyPressed");
+                                        Dispatcher.BeginInvoke(new Action(ShowPromptWindow));
+                                    }
                                 }
                                 // 标记 Handled=true，阻止 Chromium 触发默认行为及冒泡回 WPF 消息泵导致二次触发
                                 args.Handled = true;
@@ -1825,9 +1842,91 @@ function global:Start-Job {
             "ces:[...document.querySelectorAll('[contenteditable]')].map(x=>({tag:x.tagName,cls:String(x.className).slice(0,50)}))" +
             "})";
 
+        public void ShowPromptWindow()
+        {
+            Dispatcher.Invoke(() =>
+            {
+                if (_promptWindow != null && _promptWindow.IsLoaded)
+                {
+                    if (_promptWindow.WindowState == WindowState.Minimized)
+                    {
+                        _promptWindow.WindowState = WindowState.Normal;
+                    }
+                    _promptWindow.Activate();
+                    _promptWindow.Focus();
+                    return;
+                }
+
+                _promptWindow = new PromptWindow(this);
+                _promptWindow.Closed += (s, e) => _promptWindow = null;
+                _promptWindow.Show();
+                _promptWindow.Activate();
+            });
+        }
+
+        public async Task<bool> InjectPromptDirectAsync(string promptText)
+        {
+            if (webView?.CoreWebView2 == null)
+            {
+                App.Log("[InjectDirect] CoreWebView2 is null - window not ready");
+                return false;
+            }
+
+            try
+            {
+                string escapedText = JsonSerializer.Serialize(promptText);
+                string injectScript = $@"
+(function() {{
+    var text = {escapedText};
+    if (window.__agentBridge && typeof window.__agentBridge.injectCustomPrompt === 'function') {{
+        window.__agentBridge.injectCustomPrompt(text, true);
+        return 'injected_via_bridge';
+    }}
+    if (window.__agentBridge && typeof window.__agentBridge.injectSystemPrompt === 'function') {{
+        window.__agentBridge.injectSystemPrompt();
+        return 'injected_via_system_prompt';
+    }}
+    var ta = document.querySelector('textarea');
+    if (!ta) {{
+        var ce = document.querySelector('[contenteditable=""true""]');
+        if (ce) {{
+            ce.focus();
+            document.execCommand('selectAll', false, null);
+            document.execCommand('insertText', false, text);
+            return 'injected_contenteditable';
+        }}
+        return 'no_input_found';
+    }}
+    var setter = Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')?.set;
+    if (setter) {{
+        setter.call(ta, text);
+    }} else {{
+        ta.value = text;
+    }}
+    ta.dispatchEvent(new Event('input', {{ bubbles: true }}));
+    ta.dispatchEvent(new Event('change', {{ bubbles: true }}));
+    setTimeout(function() {{
+        var btn = document.querySelector('button[aria-label=""发送""], div[aria-label=""发送""], button.ds-send-btn, [class*=""send-button""]');
+        if (btn && !btn.disabled) {{
+            btn.click();
+        }}
+    }}, 80);
+    return 'injected_native_fallback';
+}})();";
+                string res = await webView.CoreWebView2.ExecuteScriptAsync(injectScript);
+                App.Log($"[InjectDirect] result: {res}");
+                return !string.IsNullOrWhiteSpace(res) && !res.Contains("no_input_found");
+            }
+            catch (Exception ex)
+            {
+                App.Log($"[InjectDirect] ERROR {ex.Message}");
+                return false;
+            }
+        }
+
         private async void MenuInjectPrompt_Click(object sender, RoutedEventArgs e)
         {
-            // Debounce: llhook + dispatcher hook may both fire for one press.
+            // 防抖
             long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
             if (nowMs - _lastInjectTicks < 1000)
             {
@@ -1835,29 +1934,25 @@ function global:Start-Job {
                 return;
             }
             _lastInjectTicks = nowMs;
-            App.Log("[Inject] hotkey received");
-            if (webView?.CoreWebView2 == null)
-            {
-                App.Log("[Inject] CoreWebView2 is null - window not ready");
-                return;
-            }
+            App.Log("[Inject] hotkey or top-bar button received");
+
             try
             {
-                string probe = await webView.CoreWebView2.ExecuteScriptAsync(InjectProbeJs);
-                App.Log($"[Inject] PROBE {probe}");
-
-                string res = await webView.CoreWebView2.ExecuteScriptAsync(
-                    "window.__agentBridge && window.__agentBridge.injectSystemPrompt();");
-                App.Log($"[Inject] injectSystemPrompt returned: {res}");
-
-                string after = await webView.CoreWebView2.ExecuteScriptAsync(
-                    "(function(){var t=document.querySelector('textarea');return JSON.stringify({len: t?t.value.length:-1, head: t?t.value.slice(0,80):null});})()");
-                App.Log($"[Inject] AFTER {after}");
+                var config = PromptConfig.LoadOrCreate();
+                string promptToInject = config.AssembleFullPrompt();
+                bool ok = await InjectPromptDirectAsync(promptToInject);
+                App.Log($"[Inject] Direct inject completed, success={ok}");
             }
             catch (Exception ex)
             {
-                App.Log($"[Inject] ERROR {ex}");
+                App.Log($"[Inject] ERROR {ex.Message}");
             }
+        }
+
+        private void MenuConfigPrompt_Click(object sender, RoutedEventArgs e)
+        {
+            App.Log("[PromptConfig] MenuConfigPrompt_Click called");
+            ShowPromptWindow();
         }
 
         private void MenuReload_Click(object sender, RoutedEventArgs e)

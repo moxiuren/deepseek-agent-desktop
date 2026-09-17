@@ -10,8 +10,63 @@
         PreviewDragOver="Window_PreviewDragOver"
         PreviewDrop="Window_PreviewDrop"
         Background="#181C27">
+    <Window.Resources>
+        <Style x:Key="TopBarButton" TargetType="Button">
+            <Setter Property="Background" Value="#242B38"/>
+            <Setter Property="Foreground" Value="#CBD5E1"/>
+            <Setter Property="BorderBrush" Value="#334155"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,3"/>
+            <Setter Property="FontSize" Value="11.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="4" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#334155"/>
+                    <Setter Property="Foreground" Value="#F8FAFC"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </Window.Resources>
+
     <Grid>
-        <!-- 纯净模式：无原生顶栏，WebView2 全屏承载官网；全部功能走全局快捷键 -->
-        <wv2:WebView2 x:Name="webView" DefaultBackgroundColor="#181C27" AllowDrop="True"/>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 顶部显化操作栏 (RFC 0006 原生窗口化) -->
+        <Border Grid.Row="0" Background="#141822" BorderBrush="#1E2330" BorderThickness="0,0,0,1" Padding="12,0">
+            <Grid VerticalAlignment="Center">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="DeepSeek Agent (v1.0.9)" Foreground="#64748B" FontSize="11" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource TopBarButton}" Content="注入提示词 (Ctrl+I)" Click="MenuInjectPrompt_Click" Margin="0,0,8,0"/>
+                    <Button Style="{StaticResource TopBarButton}" Content="配置Prompt (Ctrl+P)" Click="MenuConfigPrompt_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 主内容 WebView2 区域 -->
+        <wv2:WebView2 Grid.Row="1" x:Name="webView" DefaultBackgroundColor="#181C27" AllowDrop="True"/>
     </Grid>
 </Window>

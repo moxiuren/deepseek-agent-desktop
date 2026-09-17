@@ -138,7 +138,7 @@ module.exports = {
           'color:#64748b;font-size:11.5px;text-align:center;padding:8px 0;', '暂无任务（用 lead dispatch 发单）'));
         return;
       }
-      var shown = items.slice(0, MAX_CARDS);
+      var shown = items.slice(-MAX_CARDS).reverse();
       for (var i = 0; i < shown.length; i++) {
         (function (it) {
           var card = ctx.el('div',

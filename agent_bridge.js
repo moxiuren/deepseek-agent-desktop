@@ -1855,6 +1855,9 @@ ASYNC LONG TASKS (over 60s, e.g. image gen): open the fence as local_cmd:async (
         injectSystemPrompt: function() {
             injectPrompt(SYSTEM_PROMPT, true);
         },
+        injectCustomPrompt: function(text, autoSend) {
+            injectPrompt(text, autoSend !== false);
+        },
         // v4.3.14 A': overlay 插件 thin API（机械层 + 单一源），UI 永不进核心。
         setPlanMode: function(on) {
             try {
