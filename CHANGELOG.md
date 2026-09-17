@@ -5,6 +5,25 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.10] - 2026-09-17
+
+### Added
+- **Native Prompt Management Window**: Added `PromptWindow.xaml` and `PromptWindow.xaml.cs` providing a single-instance dialog with mode switching (standard / PTC / plan), real-time full prompt preview, reset-to-authoritative-defaults, and direct injection into web page.
+- **Authoritative Prompt SSOT Persistence**: Added `PromptConfig.cs` persisting configuration at `%LOCALAPPDATA%\DeepSeek-Agent\prompt_config.json` with 8 Ironclad Rules base protocol and full 52-line Soul contract, with automatic self-healing.
+- **Native Top Bar Action Controls**: Added native top bar in `MainWindow.xaml` with "注入提示词 (Ctrl+I)" and "配置Prompt (Ctrl+P)" action buttons and global hotkey hooks.
+- **RFC-0006 Automated Verification Suite**: Added `windows/scripts/verify-rfc0006-startup-and-prompt.ps1` integrated into `build.ps1`, asserting shortcut link, R2R compile, runspace warmup, SSOT prompt integrity, and plugin decoupling.
+
+### Changed
+- **ReadyToRun (R2R) AOT Compilation**: Enabled `<PublishReadyToRun>true</PublishReadyToRun>` in `DeepSeek.csproj` while strictly maintaining `<PublishSingleFile>false</PublishSingleFile>` to preserve PowerShell SDK compatibility.
+- **In-Memory Stream Direct Reading**: Embedded `agent_bridge.js` and `plugin-loader.js` into assembly resources (`EmbeddedResource`), achieving 0 startup disk probing.
+- **PowerShell Runspace Warmup**: Implemented silent background `Task.Run` pre-warming of persistent runspace upon startup with `CancellationTokenSource` window-closing guard.
+- **Asynchronous Startup Pipeline**: Moved `CleanupLegacyDesktopLogSafe` to background thread to eliminate UI blocking.
+- **Desktop Shortcut Direct-Link**: Re-targeted `DeepSeek Agent.lnk` directly to `%LOCALAPPDATA%\DeepSeek-Agent\DeepSeek.exe`.
+
+### Removed
+- **2-Second Startup Delay**: Completely removed `timeout /t 2 /nobreak` and legacy 9222 CDP port launching in `launch-deepseek.bat`.
+- **Obsidian Startup I/O**: Decoupled `mode-soul-switcher.js` from startup cross-process IPC file reads (`loadSoulFromFile`), eliminating external file dependencies.
+
 ## [1.0.9] - 2026-09-15
 
 ### Added
