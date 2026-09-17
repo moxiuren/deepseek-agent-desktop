@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -29,6 +30,41 @@ namespace DeepSeek
 
         [DllImport("user32.dll")]
         private static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool AllowSetForegroundWindow(int dwProcessId);
+
+        [DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Auto)]
+        private static extern IntPtr FindWindow(string? lpClassName, string? lpWindowName);
+
+        private delegate bool EnumWindowsProc(IntPtr hWnd, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern bool EnumWindows(EnumWindowsProc lpEnumFunc, IntPtr lParam);
+
+        [DllImport("user32.dll")]
+        private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+        private static IntPtr FindProcessWindow(int processId)
+        {
+            IntPtr foundHwnd = IntPtr.Zero;
+            try
+            {
+                EnumWindows((hWnd, lParam) =>
+                {
+                    GetWindowThreadProcessId(hWnd, out uint pid);
+                    if (pid == processId)
+                    {
+                        foundHwnd = hWnd;
+                        return false;
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch {}
+            return foundHwnd;
+        }
 
         private const int SW_RESTORE = 9;
 
@@ -225,24 +261,64 @@ namespace DeepSeek
 
             if (!isNewInstance)
             {
-                Log("[SingleInstance] Another instance is already running. Broadcasting wake-up message and exiting immediately.");
+                Log("[SingleInstance] Another instance check triggered.");
                 try
                 {
                     var current = System.Diagnostics.Process.GetCurrentProcess();
-                    foreach (var proc in System.Diagnostics.Process.GetProcessesByName(current.ProcessName))
+                    var existingProcesses = System.Diagnostics.Process.GetProcessesByName(current.ProcessName)
+                        .Where(p => p.Id != current.Id).ToList();
+
+                    bool restoredAny = false;
+                    foreach (var proc in existingProcesses)
                     {
-                        if (proc.Id != current.Id && proc.MainWindowHandle != IntPtr.Zero)
+                        IntPtr targetHwnd = proc.MainWindowHandle;
+                        if (targetHwnd == IntPtr.Zero)
                         {
-                            ShowWindow(proc.MainWindowHandle, SW_RESTORE);
-                            SetForegroundWindow(proc.MainWindowHandle);
+                            targetHwnd = FindProcessWindow(proc.Id);
+                        }
+                        if (targetHwnd == IntPtr.Zero)
+                        {
+                            targetHwnd = FindWindow(null, "DeepSeek");
+                        }
+
+                        if (targetHwnd != IntPtr.Zero)
+                        {
+                            Log($"[SingleInstance] Found active window hwnd=0x{targetHwnd.ToInt64():X} for pid={proc.Id}. Bringing to foreground.");
+                            try { AllowSetForegroundWindow(proc.Id); } catch {}
+                            ShowWindow(targetHwnd, SW_RESTORE);
+                            SetForegroundWindow(targetHwnd);
+                            PostMessage(targetHwnd, WM_SHOW_DEEPSEEK, IntPtr.Zero, IntPtr.Zero);
+                            restoredAny = true;
+                        }
+                        else
+                        {
+                            // 孤儿僵尸进程：没有任何窗口，用户点击却被锁死！立即击毙僵尸进程接管！
+                            Log($"[SingleInstance] Existing process pid={proc.Id} has NO window (orphan/zombie). Terminating it to self-heal.");
+                            try
+                            {
+                                proc.Kill();
+                                proc.WaitForExit(1000);
+                            }
+                            catch (Exception ex)
+                            {
+                                Log($"[SingleInstance] Kill orphan process error: {ex.Message}");
+                            }
                         }
                     }
-                }
-                catch {}
 
-                PostMessage(HWND_BROADCAST, WM_SHOW_DEEPSEEK, IntPtr.Zero, IntPtr.Zero);
-                Environment.Exit(0);
-                return;
+                    if (restoredAny)
+                    {
+                        PostMessage(HWND_BROADCAST, WM_SHOW_DEEPSEEK, IntPtr.Zero, IntPtr.Zero);
+                        Environment.Exit(0);
+                        return;
+                    }
+
+                    Log("[SingleInstance] All zombie instances cleared or no active window. Proceeding as fresh instance.");
+                }
+                catch (Exception ex)
+                {
+                    Log($"[SingleInstance] Recovery exception: {ex.Message}");
+                }
             }
 
             base.OnStartup(e);

@@ -192,6 +192,7 @@ namespace DeepSeek
                 }
             }, _windowCts.Token);
 
+            WindowState = WindowState.Normal;
             App.Log("MainWindow.ctor exit");
         }
 
