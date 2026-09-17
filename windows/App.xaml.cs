@@ -4,6 +4,7 @@ using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 
 namespace DeepSeek
@@ -195,7 +196,7 @@ namespace DeepSeek
 
         protected override void OnStartup(StartupEventArgs e)
         {
-            CleanupLegacyDesktopLogSafe();
+            Task.Run(CleanupLegacyDesktopLogSafe);
             Log("=== App.OnStartup enter ===");
 
             AppDomain.CurrentDomain.UnhandledException += (s, args) =>

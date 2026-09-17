@@ -64,11 +64,17 @@ namespace DeepSeek
         private Runspace? _runspace;
         private readonly object _poolLock = new();
         private readonly DeepSeekApiClient _apiClient = new();
+        private readonly CancellationTokenSource _windowCts = new();
 
-        private Runspace GetRunspace()
+        private Runspace GetRunspace(bool isWarmup = false)
         {
             lock (_poolLock)
             {
+                if (_windowCts.Token.IsCancellationRequested)
+                {
+                    return _runspace!;
+                }
+
                 if (_runspace != null &&
                     _runspace.RunspaceStateInfo.State != RunspaceState.Opened)
                 {
@@ -106,7 +112,8 @@ namespace DeepSeek
                 }
 
                 try { EnsureThreadJobCompat(rs); } catch (Exception ex) { App.Log($"[Runspace] ThreadJob compat: {ex.Message}"); }
-                App.Log($"[Runspace] persistent runspace opened (cwd={workingDir})");
+                string warmupSuffix = isWarmup ? " (background warmup)" : "";
+                App.Log($"[Runspace] persistent runspace opened (cwd={workingDir}){warmupSuffix}");
                 _runspace = rs;
                 return rs;
             }
@@ -164,9 +171,26 @@ namespace DeepSeek
             Loaded += MainWindow_Loaded;
             Closed += (s, e) =>
             {
+                try { _windowCts.Cancel(); } catch {}
                 try { lock (_poolLock) { _runspace?.Dispose(); _runspace = null; } } catch {}
                 try { _apiClient.Dispose(); } catch {}
+                try { _windowCts.Dispose(); } catch {}
             };
+
+            // 异步静默预热 PowerShell Persistent Runspace，消除首个 Tool Call 的冷启动延迟
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (_windowCts.Token.IsCancellationRequested) return;
+                    GetRunspace(isWarmup: true);
+                }
+                catch (Exception ex)
+                {
+                    App.Log($"[Runspace] warmup exception: {ex.Message}");
+                }
+            }, _windowCts.Token);
+
             App.Log("MainWindow.ctor exit");
         }
 
@@ -319,11 +343,16 @@ namespace DeepSeek
 
                 // Optional remote-debugging port (set DEEPSEEK_DEBUG_PORT to enable CDP introspection)
                 var envOptions = new CoreWebView2EnvironmentOptions();
+                string defaultArgs = "--disable-features=Translate,OptimizationHints,MediaRouter --enable-features=msEdgeFluentOverlayScrollbar --disable-background-timer-throttling";
                 string? dbgPort = Environment.GetEnvironmentVariable("DEEPSEEK_DEBUG_PORT");
                 if (!string.IsNullOrWhiteSpace(dbgPort))
                 {
-                    envOptions.AdditionalBrowserArguments = $"--remote-debugging-port={dbgPort} --remote-allow-origins=*";
+                    envOptions.AdditionalBrowserArguments = $"{defaultArgs} --remote-debugging-port={dbgPort} --remote-allow-origins=*";
                     App.Log($"[Debug] remote debugging enabled on port {dbgPort}");
+                }
+                else
+                {
+                    envOptions.AdditionalBrowserArguments = defaultArgs;
                 }
                 var env = await CoreWebView2Environment.CreateAsync(null, userDataFolder, envOptions);
                 App.Log("CoreWebView2Environment.CreateAsync done");
@@ -431,31 +460,15 @@ namespace DeepSeek
             }
         }
 
-        private string GetAgentBridgeScript()
+        private static string ReadEmbeddedResourceOrFile(string resourceSuffix, params string[] fallbackDiskPaths)
         {
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-
-            // 1. Try file in the same directory as executable
-            string localPath = Path.Combine(baseDir, "agent_bridge.js");
-            if (File.Exists(localPath))
-            {
-                try { return File.ReadAllText(localPath, Encoding.UTF8); } catch {}
-            }
-
-            // 2. Try parent repo directory (development mode)
-            string parentPath = Path.Combine(baseDir, "..", "..", "..", "..", "agent_bridge.js");
-            if (File.Exists(parentPath))
-            {
-                try { return File.ReadAllText(parentPath, Encoding.UTF8); } catch {}
-            }
-
-            // 3. Fallback to embedded resource
+            // 1. 优先内存流直读程序集内嵌资源（零启动期磁盘探测与I/O）
             try
             {
                 var assembly = Assembly.GetExecutingAssembly();
                 foreach (string name in assembly.GetManifestResourceNames())
                 {
-                    if (name.EndsWith("agent_bridge.js", StringComparison.OrdinalIgnoreCase))
+                    if (name.EndsWith(resourceSuffix, StringComparison.OrdinalIgnoreCase))
                     {
                         using var stream = assembly.GetManifestResourceStream(name);
                         if (stream != null)
@@ -468,28 +481,39 @@ namespace DeepSeek
             }
             catch {}
 
+            // 2. 调试或本地未内嵌时的磁盘回退探测
+            foreach (var path in fallbackDiskPaths)
+            {
+                try
+                {
+                    if (File.Exists(path))
+                    {
+                        return File.ReadAllText(path, Encoding.UTF8);
+                    }
+                }
+                catch {}
+            }
             return "";
+        }
+
+        private string GetAgentBridgeScript()
+        {
+            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
+            return ReadEmbeddedResourceOrFile(
+                "agent_bridge.js",
+                Path.Combine(baseDir, "agent_bridge.js"),
+                Path.Combine(baseDir, "..", "..", "..", "..", "agent_bridge.js")
+            );
         }
 
         private string GetApiSniffScript()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-
-            // 1. Try file in the same directory as executable
-            string localPath = Path.Combine(baseDir, "api_sniff.js");
-            if (File.Exists(localPath))
-            {
-                try { return File.ReadAllText(localPath, Encoding.UTF8); } catch {}
-            }
-
-            // 2. Try repo root (development mode)
-            string parentPath = Path.Combine(baseDir, "..", "..", "..", "..", "api_sniff.js");
-            if (File.Exists(parentPath))
-            {
-                try { return File.ReadAllText(parentPath, Encoding.UTF8); } catch {}
-            }
-
-            return "";
+            return ReadEmbeddedResourceOrFile(
+                "api_sniff.js",
+                Path.Combine(baseDir, "api_sniff.js"),
+                Path.Combine(baseDir, "..", "..", "..", "..", "api_sniff.js")
+            );
         }
 
         /// <summary>Marshals CoreWebView2.ExecuteScriptAsync onto the UI thread (thread-affine).</summary>
@@ -509,29 +533,13 @@ namespace DeepSeek
         private string GetPluginRuntimeScript()
         {
             string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-
-            // 1. Try runtime\plugin-loader.js next to executable (shipped with install)
-            string localPath = Path.Combine(baseDir, "runtime", "plugin-loader.js");
-            if (File.Exists(localPath))
-            {
-                try { return File.ReadAllText(localPath, Encoding.UTF8); } catch {}
-            }
-
-            // 2. Try repo runtime directory (development mode)
-            string repoPath = Path.Combine(baseDir, "..", "..", "..", "..", "windows", "runtime", "plugin-loader.js");
-            if (File.Exists(repoPath))
-            {
-                try { return File.ReadAllText(repoPath, Encoding.UTF8); } catch {}
-            }
-
-            // 3. Try the standalone DSX repo (legacy dev layout, profile-relative = portable)
-            string dsxPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Documents", "Projects", "deepseek-agent-plugins", "runtime", "plugin-loader.js");
-            if (File.Exists(dsxPath))
-            {
-                try { return File.ReadAllText(dsxPath, Encoding.UTF8); } catch {}
-            }
-
-            return "";
+            string userProfile = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            return ReadEmbeddedResourceOrFile(
+                "plugin-loader.js",
+                Path.Combine(baseDir, "runtime", "plugin-loader.js"),
+                Path.Combine(baseDir, "..", "..", "..", "..", "windows", "runtime", "plugin-loader.js"),
+                Path.Combine(userProfile, "Documents", "Projects", "deepseek-agent-plugins", "runtime", "plugin-loader.js")
+            );
         }
 
         private async void CoreWebView2_WebMessageReceived(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
