@@ -98,4 +98,22 @@ if (-not $SkipTests) {
     Write-Host "  RFC-0005 ACCEPTANCE REPORT: ALL $passedCount5/3 PASSED" -ForegroundColor Green
     Write-Host "  Status: FULL GREEN (0 Errors, 0 Warnings)" -ForegroundColor Green
     Write-Host "========================================================" -ForegroundColor Green
+
+    Write-Host ""
+    Write-Host "========================================================" -ForegroundColor Cyan
+    Write-Host "  Running RFC-0006 Automated Verification Suite" -ForegroundColor Cyan
+    Write-Host "========================================================" -ForegroundColor Cyan
+
+    $rfc0006Script = Join-Path $ScriptDir "scripts\verify-rfc0006-startup-and-prompt.ps1"
+    & pwsh -NoProfile -File $rfc0006Script
+    if ($LASTEXITCODE -ne 0) {
+        Write-Error "[FAIL] RFC-0006 Verification failed (ExitCode: $LASTEXITCODE)"
+        exit $LASTEXITCODE
+    }
+
+    Write-Host ""
+    Write-Host "========================================================" -ForegroundColor Green
+    Write-Host "  RFC-0006 ACCEPTANCE REPORT: 100% PASSED" -ForegroundColor Green
+    Write-Host "  Status: FULL GREEN (0 Errors, 0 Warnings)" -ForegroundColor Green
+    Write-Host "========================================================" -ForegroundColor Green
 }
